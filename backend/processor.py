@@ -1,6 +1,5 @@
 import ffmpeg
 import os
-import uuid
 
 class VideoProcessor:
     def __init__(self, upload_dir="uploads", processed_dir="processed"):
@@ -14,37 +13,59 @@ class VideoProcessor:
         output_path = os.path.join(self.processed_dir, output_filename)
         
         try:
-            stream = ffmpeg.input(input_path)
+            # Probe the input to check for streams
+            probe = ffmpeg.probe(input_path)
+            video_info = next((s for s in probe['streams'] if s['codec_type'] == 'video'), None)
+            audio_info = next((s for s in probe['streams'] if s['codec_type'] == 'audio'), None)
             
-            # Metadata stripping
-            output_args = {'map_metadata': -1}
+            if not video_info:
+                print("No video stream found")
+                return None
+
+            inp = ffmpeg.input(input_path)
+            v = inp.video
             
             # Apply transformations based on settings
             if settings.get('flip'):
-                stream = ffmpeg.hflip(stream)
+                v = v.hflip()
             
             if settings.get('zoom'):
-                # Scale by 1.02 and then crop back to original size
-                # Get original dimensions first? For simplicity we assume we can use iw/ih
-                stream = stream.filter('scale', 'iw*1.02', -1).filter('crop', 'iw/1.02', 'ih/1.02')
+                # Zoom in: scale up slightly (1.05x) and crop back to original size
+                v = v.filter('scale', 'iw*1.05', '-1').filter('crop', 'iw/1.05', 'ih/1.05')
             
             if settings.get('color'):
-                stream = stream.filter('eq', brightness=0.02, contrast=1.02, saturation=1.05)
+                # Subtle color jittering: brightness, contrast, saturation
+                v = v.filter('eq', brightness=0.02, contrast=1.05, saturation=1.1)
             
             if settings.get('noise'):
-                stream = stream.filter('noise', alls=5, allf='t+p')
+                # Noise injection
+                v = v.filter('noise', alls=3, allf='t+p')
             
-            audio = stream.audio
-            if settings.get('audio_shift'):
-                # Subtle pitch shift or tempo adjustment
-                # atempo filter for tempo, rubberband or similar for pitch
-                # For simplicity, let's just use atempo
-                audio = audio.filter('atempo', 1.01)
+            # Metadata stripping: -map_metadata -1
+            output_args = {
+                'map_metadata': -1,
+                'vcodec': 'libx264',
+                'pix_fmt': 'yuv420p',
+                'crf': 23, # Good balance between quality and size
+            }
+            
+            streams = [v]
+            
+            if audio_info:
+                a = inp.audio
+                if settings.get('audio_shift'):
+                    # Subtle tempo adjustment
+                    a = a.filter('atempo', 1.01)
+                streams.append(a)
+                output_args['acodec'] = 'aac'
+            else:
+                # No audio stream found, don't try to map it
+                pass
 
             # Build and run
             process = (
                 ffmpeg
-                .output(stream, audio, output_path, **output_args)
+                .output(*streams, output_path, **output_args)
                 .overwrite_output()
                 .run_async(pipe_stdout=True, pipe_stderr=True)
             )
