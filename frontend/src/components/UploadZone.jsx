@@ -12,7 +12,9 @@ const UploadZone = ({ onFileSelect, selectedFile }) => {
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'video/*': ['.mp4', '.mov', '.avi', '.mkv']
+      'video/*': ['.mp4', '.mov', '.avi', '.mkv'],
+      'image/*': ['.jpg', '.jpeg', '.png'],
+      'application/pdf': ['.pdf']
     },
     multiple: false
   });
@@ -38,8 +40,8 @@ const UploadZone = ({ onFileSelect, selectedFile }) => {
           <>
             <Upload className="w-12 h-12 text-slate-400" />
             <div>
-              <p className="text-lg font-medium">Click or drag video to upload</p>
-              <p className="text-sm text-slate-400">MP4, MOV, AVI up to 500MB</p>
+              <p className="text-lg font-medium">Click or drag file to upload</p>
+              <p className="text-sm text-slate-400">MP4, JPG, PNG, PDF</p>
             </div>
           </>
         )}
